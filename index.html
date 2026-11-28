@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Закрытый Чат-Клуб</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
   body { background: #0f172a; color: #f8fafc; height: 100vh; display: flex; justify-content: center; align-items: center; }
-  .card { background: #1e293b; padding: 24px; border-radius: 16px; width: 92%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+  .card { background: #1e293b; padding: 24px; border-radius: 16px; width: 92%; max-width: 400px; }
   h2 { margin-bottom: 16px; text-align: center; color: #38bdf8; }
   input { width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px; }
   button { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #0284c7; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; margin-bottom: 8px; }
   button.sec { background: #334155; }
   button.pay { background: #16a34a; font-size: 18px; padding: 14px; }
-  .err { color: #f87171; font-size: 14px; margin-bottom: 10px; text-align: center; }
+  .err { color: #f87171; font-size: 14px; margin-bottom: 10px; text-align: center; min-height: 18px; }
   .hidden { display: none !important; }
   #chat-box { width: 100%; height: 100vh; max-width: 800px; display: flex; flex-direction: column; background: #1e293b; }
   .rooms { display: flex; overflow-x: auto; background: #0f172a; padding: 10px; gap: 8px; border-bottom: 1px solid #334155; }
@@ -23,7 +23,6 @@
   .msg { background: #0f172a; padding: 10px 14px; border-radius: 12px; max-width: 85%; align-self: flex-start; }
   .msg.me { background: #0369a1; align-self: flex-end; }
   .msg-head { font-size: 12px; color: #94a3b8; margin-bottom: 4px; }
-  .msg.me .msg-head { color: #bae6fd; }
   .input-bar { display: flex; padding: 10px; background: #0f172a; gap: 8px; }
   .input-bar input { margin: 0; flex: 1; }
   .input-bar button { width: auto; margin: 0; padding: 0 20px; }
@@ -36,8 +35,8 @@
   <div id="auth-err" class="err"></div>
   <input id="login" placeholder="Придумайте или введите логин">
   <input id="pass" type="password" placeholder="Пароль">
-  <button onclick="doAuth('login')">Войти</button>
-  <button class="sec" onclick="doAuth('register')">Зарегистрироваться</button>
+  <button id="btn-login">Войти</button>
+  <button id="btn-reg" class="sec">Зарегистрироваться</button>
 </div>
 
 <div id="pay-screen" class="card hidden">
@@ -46,107 +45,139 @@
     Добро пожаловать, <b id="pay-user"></b>!<br>
     Для входа в комнаты общения требуется единоразовая оплата доступа: <b>490 ₽</b>.
   </p>
-  <button class="pay" onclick="doPay()">Оплатить вход (Тест)</button>
-  <button class="sec" onclick="logout()">Выйти из аккаунта</button>
+  <button id="btn-pay" class="pay">Оплатить вход (Тест)</button>
+  <button id="btn-logout" class="sec">Выйти из аккаунта</button>
 </div>
 
 <div id="chat-box" class="hidden">
   <div class="rooms" id="rooms-list">
-    <button class="room-btn active" onclick="joinRoom('общий', this)"># общий</button>
-    <button class="room-btn" onclick="joinRoom('знакомства', this)"># знакомства</button>
-    <button class="room-btn" onclick="joinRoom('бизнес', this)"># бизнес</button>
-    <button class="room-btn" onclick="joinRoom('флудилка', this)"># флудилка</button>
+    <button class="room-btn active" data-room="общий"># общий</button>
+    <button class="room-btn" data-room="знакомства"># знакомства</button>
+    <button class="room-btn" data-room="бизнес"># бизнес</button>
+    <button class="room-btn" data-room="флудилка"># флудилка</button>
   </div>
   <div id="messages"></div>
   <div class="input-bar">
-    <input id="msg-input" placeholder="Написать сообщение..." onkeypress="if(event.key==='Enter') sendMsg()">
-    <button onclick="sendMsg()">➤</button>
+    <input id="msg-input" placeholder="Написать сообщение...">
+    <button id="btn-send">➤</button>
   </div>
 </div>
 
 <script>
-let token = localStorage.getItem('token');
-let username = localStorage.getItem('username');
-let isPaid = localStorage.getItem('isPaid') === 'true';
-let ws = null;
+var token = localStorage.getItem("token");
+var username = localStorage.getItem("username");
+var isPaid = localStorage.getItem("isPaid") === "true";
+var ws = null;
+
+function setErr(msg) {
+  document.getElementById("auth-err").innerText = msg || "";
+}
 
 function updateUI() {
-  document.getElementById('auth-screen').classList.add('hidden');
-  document.getElementById('pay-screen').classList.add('hidden');
-  document.getElementById('chat-box').classList.add('hidden');
+  document.getElementById("auth-screen").classList.add("hidden");
+  document.getElementById("pay-screen").classList.add("hidden");
+  document.getElementById("chat-box").classList.add("hidden");
   if (!token) {
-    document.getElementById('auth-screen').classList.remove('hidden');
+    document.getElementById("auth-screen").classList.remove("hidden");
   } else if (!isPaid) {
-    document.getElementById('pay-user').innerText = username;
-    document.getElementById('pay-screen').classList.remove('hidden');
+    document.getElementById("pay-user").innerText = username;
+    document.getElementById("pay-screen").classList.remove("hidden");
   } else {
-    document.getElementById('chat-box').classList.remove('hidden');
-    joinRoom('общий', document.querySelector('.room-btn'));
+    document.getElementById("chat-box").classList.remove("hidden");
+    joinRoom("общий", document.querySelector(".room-btn"));
   }
 }
 
-async function doAuth(action) {
-  const u = document.getElementById('login').value;
-  const p = document.getElementById('pass').value;
-  const res = await fetch('/api/auth', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({action, username: u, password: p})
-  });
-  const data = await res.json();
-  if (!res.ok) { document.getElementById('auth-err').innerText = data.error; return; }
-  token = data.token; username = data.username; isPaid = data.is_paid;
-  localStorage.setItem('token', token);
-  localStorage.setItem('username', username);
-  localStorage.setItem('isPaid', isPaid);
-  updateUI();
-}
-
-async function doPay() {
-  const res = await fetch('/api/pay', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({token})
-  });
-  if (res.ok) {
-    isPaid = true;
-    localStorage.setItem('isPaid', 'true');
+function doAuth(action) {
+  setErr("Подключение к серверу...");
+  var u = document.getElementById("login").value;
+  var p = document.getElementById("pass").value;
+  fetch("/api/auth", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({action: action, username: u, password: p})
+  })
+  .then(function(res) {
+    return res.json().then(function(data) { return {ok: res.ok, data: data}; });
+  })
+  .then(function(r) {
+    if (!r.ok) {
+      setErr(r.data.error || "Ошибка сервера");
+      return;
+    }
+    setErr("");
+    token = r.data.token;
+    username = r.data.username;
+    isPaid = r.data.is_paid;
+    localStorage.setItem("token", token);
+    localStorage.setItem("username", username);
+    localStorage.setItem("isPaid", isPaid);
     updateUI();
-  }
+  })
+  .catch(function(e) {
+    setErr("Ошибка сети: " + e.message);
+  });
 }
 
-function logout() {
-  localStorage.clear(); token = null; updateUI();
+function doPay() {
+  fetch("/api/pay", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({token: token})
+  }).then(function(res) {
+    if (res.ok) {
+      isPaid = true;
+      localStorage.setItem("isPaid", "true");
+      updateUI();
+    }
+  });
 }
 
 function joinRoom(room, btn) {
-  document.querySelectorAll('.room-btn').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
+  var btns = document.querySelectorAll(".room-btn");
+  for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
+  if (btn) btn.classList.add("active");
   if (ws) ws.close();
-  const box = document.getElementById('messages');
-  box.innerHTML = '';
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(${proto}//${location.host}/ws/${encodeURIComponent(room)}?token=${token});
-  ws.onmessage = (e) => {
-    const data = JSON.parse(e.data);
-    if (data.type === 'history') data.messages.forEach(addMsg);
-    if (data.type === 'msg') addMsg(data);
+  var box = document.getElementById("messages");
+  box.innerHTML = "";
+  var proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(proto + "//" + location.host + "/ws/" + encodeURIComponent(room) + "?token=" + token);
+  ws.onmessage = function(e) {
+    var data = JSON.parse(e.data);
+    if (data.type === "history") {
+      for (var i = 0; i < data.messages.length; i++) addMsg(data.messages[i]);
+    }
+    if (data.type === "msg") addMsg(data);
   };
 }
 
 function addMsg(m) {
-  const box = document.getElementById('messages');
-  const div = document.createElement('div');
-  div.className = 'msg' + (m.username === username ? ' me' : '');
-  div.innerHTML = <div class="msg-head">${m.username} • ${m.time}</div><div>${m.text}</div>;
+  var box = document.getElementById("messages");
+  var div = document.createElement("div");
+  div.className = "msg" + (m.username === username ? " me" : "");
+  div.innerHTML = "<div class=\"msg-head\">" + m.username + " • " + m.time + "</div><div>" + m.text + "</div>";
   box.appendChild(div);
   box.scrollTop = box.scrollHeight;
 }
 
 function sendMsg() {
-  const inp = document.getElementById('msg-input');
+  var inp = document.getElementById("msg-input");
   if (inp.value.trim() && ws) {
     ws.send(inp.value);
-    inp.value = '';
+    inp.value = "";
   }
+}
+
+document.getElementById("btn-login").onclick = function() { doAuth("login"); };
+document.getElementById("btn-reg").onclick = function() { doAuth("register"); };
+document.getElementById("btn-pay").onclick = doPay;
+document.getElementById("btn-logout").onclick = function() { localStorage.clear(); token = null; updateUI(); };
+document.getElementById("btn-send").onclick = sendMsg;
+document.getElementById("msg-input").onkeypress = function(e) { if (e.key === "Enter") sendMsg(); };
+
+var rbtns = document.querySelectorAll(".room-btn");
+for (var i = 0; i < rbtns.length; i++) {
+  rbtns[i].onclick = function() { joinRoom(this.getAttribute("data-room"), this); };
 }
 
 updateUI();
